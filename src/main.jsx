@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -8,6 +9,7 @@ import {
   LoaderCircle, Info, RotateCcw, Send, ShieldCheck
 } from 'lucide-react';
 import './styles.css';
+import './appointments.css';
 
 const photos = {
   luna: 'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&w=1200&q=85',
@@ -38,6 +40,12 @@ const petGallery = {
   nina: [photos.nina, photos.frida]
 };
 
+const visitAvailability = [
+  { date: '2026-12-19', day: 'Sábado', dayNumber: '19', month: 'Dez', label: 'Sábado, 19 de dezembro', times: ['10:30', '14:00'] },
+  { date: '2026-12-21', day: 'Segunda', dayNumber: '21', month: 'Dez', label: 'Segunda, 21 de dezembro', times: ['10:30', '15:00'] },
+  { date: '2026-12-22', day: 'Terça', dayNumber: '22', month: 'Dez', label: 'Terça, 22 de dezembro', times: ['09:30', '14:30'] }
+];
+
 const prototypeSpec = {
   screens: [
     ['SCR-01', 'Entrar', 'Autenticar ou iniciar cadastro.'],
@@ -48,37 +56,41 @@ const prototypeSpec = {
     ['SCR-06', 'Resultados', 'Explorar animais compatíveis.'],
     ['SCR-07', 'Perfil do animal', 'Conhecer o animal e iniciar visita.'],
     ['SCR-08', 'Cadastro do tutor', 'Completar dados antes do agendamento.'],
-    ['SCR-09', 'Visita confirmada', 'Exibir horário e simular envio do email.']
+    ['SCR-09', 'Escolher horário', 'Selecionar uma data e horário disponíveis na ONG.'],
+    ['SCR-10', 'Visita confirmada', 'Exibir horário selecionado e simular envio do email.'],
+    ['SCR-11', 'Minhas visitas', 'Consultar todos os agendamentos da pessoa.']
   ],
   navigation_flow: [
     'SCR-01 → SCR-02 → SCR-03',
     'SCR-01 → SCR-03 (login válido)',
     'SCR-03 → SCR-04 → SCR-05 → SCR-06',
-    'SCR-06 → SCR-07 → SCR-08 → SCR-09',
-    'SCR-07 → SCR-09 (cadastro já completo)'
+    'SCR-06 → SCR-07 → SCR-08 → SCR-09 → SCR-10 → SCR-11',
+    'SCR-07 → SCR-09 (cadastro já completo)',
+    'SCR-03 → SCR-11'
   ],
   user_interactions: [
     'Entrar / criar conta: valida campos, mostra processamento e feedback.',
     'Localização: permite ativar ou continuar sem compartilhar.',
     'Filtros: seleção atualiza a contagem e os resultados.',
     'Animal: abrir perfil, navegar galeria e favoritar.',
-    'Agendar visita: exige cadastro completo; confirma horário da ONG.'
+    'Agendar visita: exige cadastro completo e escolha de data/horário disponível.',
+    'Minhas visitas: exibe os agendamentos feitos e permite abrir o perfil do animal.'
   ],
   validation_rules: [
     'Email em formato válido e senha com ao menos 6 caracteres.',
     'Confirmação de senha deve ser igual à senha informada.',
-    'Nome completo, CPF válido, endereço, residência e rotina obrigatórios.',
+    'Nome completo, CPF válido, endereço, residência, rotina e horário obrigatório.',
     'CPF validado pelos dígitos verificadores; campos inválidos bloqueiam avanço.'
   ],
   feedback_states: [
     'Loading: autenticação, busca e envio da confirmação.',
-    'Sucesso: conta criada, filtros aplicados e visita confirmada.',
+    'Sucesso: conta criada, filtros aplicados, horário reservado e visita confirmada.',
     'Erro: credenciais inválidas, validação de formulário ou envio simulado.',
     'Localização: permissão aceita ou recusada sem bloquear a jornada.'
   ]
 };
 
-const screenNames = { login: 'Entrar', signup: 'Criar conta', home: 'Início', search: 'Encontrar', filters: 'Preferências', results: 'Animais', detail: 'Perfil do animal', profile: 'Seus dados', confirmation: 'Visita confirmada' };
+const screenNames = { login: 'Entrar', signup: 'Criar conta', home: 'Início', search: 'Encontrar', filters: 'Preferências', results: 'Animais', detail: 'Perfil do animal', profile: 'Seus dados', schedule: 'Escolher horário', confirmation: 'Visita confirmada', visits: 'Minhas visitas' };
 
 function validCpf(value) {
   const cpf = value.replace(/\D/g, '');
@@ -109,6 +121,10 @@ function App() {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [appointments, setAppointments] = useState([]);
+  const [currentAppointment, setCurrentAppointment] = useState(null);
+  const [selectedVisitDate, setSelectedVisitDate] = useState(visitAvailability[0].date);
+  const [selectedVisitTime, setSelectedVisitTime] = useState('');
   const [visit, setVisit] = useState({ date: 'Sábado, 19 de dezembro', time: '10:30' });
   const [videoPlaying, setVideoPlaying] = useState(false);
 
@@ -169,10 +185,39 @@ function App() {
     const missing = Object.entries(profile).find(([key, value]) => key !== 'observation' && !value.trim());
     if (missing) { flash('error', 'Preencha todos os campos obrigatórios para seguir.'); return; }
     if (!validCpf(profile.cpf)) { flash('error', 'Esse CPF não parece válido. Confira os números e tente novamente.'); return; }
-    simulate(() => { flash('success', 'Cadastro completo. Sua visita está quase confirmada.'); window.setTimeout(() => navigate('confirmation'), 500); }, 'Salvando seu cadastro…');
+    simulate(() => { setSelectedVisitDate(visitAvailability[0].date); setSelectedVisitTime(''); flash('success', 'Cadastro completo. Escolha um horário para a visita.'); window.setTimeout(() => navigate('schedule'), 500); }, 'Salvando seu cadastro…');
   };
   const confirmVisit = () => simulate(() => { flash('success', `Confirmação enviada para ${email || 'seu email'}.`); }, 'Enviando confirmação por email…');
-  const openVisitFlow = () => profile.name.trim() && validCpf(profile.cpf) && profile.address.trim() && profile.residence && profile.routine.trim() ? navigate('confirmation') : navigate('profile');
+  const profileIsComplete = profile.name.trim() && validCpf(profile.cpf) && profile.address.trim() && profile.residence && profile.routine.trim();
+  const openVisitFlow = () => {
+    setSelectedVisitDate(visitAvailability[0].date);
+    setSelectedVisitTime('');
+    navigate(profileIsComplete ? 'schedule' : 'profile');
+  };
+  const chooseVisitDate = (date) => { setSelectedVisitDate(date); setSelectedVisitTime(''); setStatus(null); };
+  const chooseVisitTime = (time) => { setSelectedVisitTime(time); setStatus(null); };
+
+
+  const scheduleVisit = () => {
+    const selectedDay = visitAvailability.find(({ date }) => date === selectedVisitDate);
+    if (!selectedDay || !selectedDay.times.includes(selectedVisitTime)) { flash('error', 'Escolha uma data e um horário disponível para continuar.'); return; }
+    simulate(() => {
+      const appointment = {
+        id: `${Date.now()}`,
+        petId: selectedPet?.id,
+        petName: selectedPet?.name || 'Seu novo amigo',
+        date: selectedDay.label,
+        dateISO: selectedDay.date,
+        time: selectedVisitTime,
+        email: email || 'ana@email.com',
+        address: 'Rua das Acácias, 142 · Vila Mariana'
+      };
+      setAppointments((current) => [appointment, ...current]);
+      setCurrentAppointment(appointment);
+      navigate('confirmation');
+      flash('success', 'Visita reservada com sucesso.');
+    }, 'Confirmando seu horário com a ONG…');
+  };
   const applyFilters = () => simulate(() => { navigate('results'); flash('success', `${matchingPets.length} companheiro${matchingPets.length === 1 ? '' : 's'} encontrado${matchingPets.length === 1 ? '' : 's'}.`); }, 'Buscando animais que combinam com você…');
   const setProfileField = (field, value) => setProfile((current) => ({ ...current, [field]: value }));
 
@@ -205,6 +250,9 @@ function App() {
   </label>;
 
   return <div className="app-shell">
+    {screen === 'schedule' && <ScheduleScreen Header={Header} Progress={Progress} statusBanner={statusBanner} loading={loading} selectedPet={selectedPet} selectedVisitDate={selectedVisitDate} selectedVisitTime={selectedVisitTime} onChooseDate={chooseVisitDate} onChooseTime={chooseVisitTime} onConfirm={scheduleVisit} goBack={goBack}/>}
+
+    {screen === 'visits' && <VisitsScreen Header={Header} appointments={appointments} onHome={() => navigate('home')} onSearch={() => navigate('search')} onViewPet={(pet) => { setSelectedPet(pet); navigate('detail'); }}/ >}
     {screen === 'login' && <main className="auth-screen">
       <div className="auth-aside"><div className="aside-inner"><div className="brand brand-light"><span className="brand-mark"><PawPrint size={17} fill="currentColor" /></span><span>Patas & Afeto</span></div><div className="aside-copy"><span className="eyebrow eyebrow-light">ENCONTROS QUE MUDAM VIDAS</span><h1>Um lar muda tudo.<br /><em>Dois, na verdade.</em></h1><p>O próximo capítulo da sua história pode ter quatro patas e um focinho curioso.</p></div><div className="aside-image-wrap"><img src={photos.luna} alt="Cachorrinha caramelo à espera de um lar" /><span className="aside-image-note"><Heart size={15} fill="currentColor" /> Luna está esperando por você</span></div><div className="aside-footer">ONG Patas & Afeto <span>•</span> São Paulo, SP</div></div></div>
       <div className="auth-main"><div className="auth-form-wrap"><div className="mobile-brand"><span className="brand-mark"><PawPrint size={17} fill="currentColor" /></span>Patas & Afeto</div><span className="eyebrow">BOM TER VOCÊ AQUI</span><h2>Entre na sua conta</h2><p className="auth-subtitle">Seu próximo melhor amigo está mais perto do que imagina.</p>{statusBanner}
@@ -231,6 +279,7 @@ function App() {
 
     {screen === 'home' && <><Header/><main className="page home-page"><section className="welcome-row"><div><span className="eyebrow">ONG PATAS & AFETO <span className="verified-dot"><Check size={10}/></span></span><h1 className="page-title">Oi, Ana <span className="wave">♡</span></h1><p className="page-lead">Tem um encontro especial esperando por você.</p></div><div className="avatar">A</div></section>
       <section className="location-strip"><span className="location-icon"><MapPin size={19}/></span><div><strong>{locationChoice === 'allowed' ? 'Perto de você' : 'Encontre animais perto de você'}</strong><small>{locationChoice === 'allowed' ? `Busca em um raio de ${filters.distance} km` : 'Ative sua localização para ver quem está por perto.'}</small></div>{locationChoice === null ? <button className="button button-small" onClick={() => setModal('location')}>Ativar</button> : <button className="icon-button" aria-label="Alterar localização" onClick={() => setModal('location')}><ChevronRight size={18}/></button>}</section>
+      <button className="visits-shortcut" onClick={() => navigate('visits')}><span className="visits-shortcut-icon"><CalendarDays size={18}/></span><span><strong>Minhas visitas</strong><small>{appointments.length ? `${appointments.length} visita${appointments.length === 1 ? '' : 's'} agendada${appointments.length === 1 ? '' : 's'}` : 'Nenhuma visita agendada'}</small></span><ArrowRight size={16}/></button>
       <section className="home-hero"><img src={photos.nino} alt="Cãozinho olhando com curiosidade"/><div className="home-hero-shade"/><div className="home-hero-copy"><span className="eyebrow eyebrow-light">UM NOVO COMEÇO TE ESPERA</span><h2>Seu novo melhor<br/>amigo está por aí.</h2><p>Vamos encontrar alguém que combine com você?</p><button className="button button-light" onClick={() => navigate('search')}>Encontrar meu amigo <ArrowRight size={16}/></button></div><div className="hero-count"><span>01</span> / 06</div></section>
       <section className="home-section"><div className="section-heading"><div><span className="eyebrow">COM CARINHO, PARA VOCÊ</span><h2>Um pouquinho da ONG</h2></div><button className="text-link" onClick={() => setModal('about')}>Conheça a ONG <ArrowRight size={14}/></button></div><div className="ngo-intro"><div className="ngo-stamp"><PawPrint size={25}/></div><div><strong>Patas & Afeto</strong><p>Há 8 anos, cuidamos de animais resgatados e encontramos famílias que combinam com cada jeitinho. Mais de 430 histórias felizes começaram aqui.</p><span><MapPin size={13}/> Vila Mariana, São Paulo</span></div></div></section>
       <section className="home-section near-section"><div className="section-heading"><div><span className="eyebrow">QUEM SABE É O SEU?</span><h2>Conheça alguns focinhos</h2></div><button className="text-link" onClick={() => navigate('results')}>Ver todos <ArrowRight size={14}/></button></div><div className="pet-grid home-pet-grid">{pets.slice(0, 3).map((pet) => <PetCard key={pet.id} pet={pet}/>)}</div></section>
@@ -268,8 +317,8 @@ function App() {
     </main></>}
 
     {screen === 'confirmation' && <><Header/><main className="page confirmation-page"><Progress current={3}/><div className="confirmation-art"><div className="confirmation-check"><Check size={30}/></div><span className="confetti confetti-one"/><span className="confetti confetti-two"/><span className="confetti confetti-three"/><PawPrint className="confirmation-paw" size={27}/></div><span className="eyebrow">UM ENCONTRO ESTÁ MARCADO</span><h1 className="page-title">Que alegria,<br/><em>{profile.name ? profile.name.split(' ')[0] : 'Ana'}!</em></h1><p className="page-lead">{selectedPet?.name || 'Seu novo amigo'} mal pode esperar para conhecer você.</p>
-      <section className="visit-card"><div className="visit-card-header"><span className="visit-mark"><CalendarDays size={18}/></span><div><small>SUA VISITA À ONG</small><strong>Vamos nos conhecer?</strong></div><CheckCircle2 size={19} className="visit-check"/></div><div className="visit-divider"/><div className="visit-details"><div><CalendarDays size={17}/><span><small>Data</small><strong>{visit.date}</strong></span></div><div><Clock3 size={17}/><span><small>Horário reservado</small><strong>{visit.time}</strong></span></div><div><MapPin size={17}/><span><small>Onde</small><strong>ONG Patas & Afeto</strong><small>Rua das Acácias, 142 · Vila Mariana</small></span></div></div></section>
-      <div className="email-confirmation"><Mail size={17}/><span>Enviaremos os detalhes para <strong>{email || 'ana@email.com'}</strong>.</span></div>{statusBanner}<button className="button button-primary button-wide" onClick={confirmVisit} disabled={loading}>{loading ? <><LoaderCircle size={16} className="spin"/> Enviando…</> : <><Send size={16}/> Enviar confirmação por email</>}</button><button className="button button-quiet button-wide" onClick={() => navigate('home')}>Voltar ao início <House size={16}/></button><p className="center-note">A equipe da Patas & Afeto espera por vocês. <Heart size={14}/></p>
+      <section className="visit-card"><div className="visit-card-header"><span className="visit-mark"><CalendarDays size={18}/></span><div><small>SUA VISITA À ONG</small><strong>Vamos nos conhecer?</strong></div><CheckCircle2 size={19} className="visit-check"/></div><div className="visit-divider"/><div className="visit-details"><div><CalendarDays size={17}/><span><small>Data</small><strong>{currentAppointment?.date || visit.date}</strong></span></div><div><Clock3 size={17}/><span><small>Horário reservado</small><strong>{currentAppointment?.time || visit.time}</strong></span></div><div><MapPin size={17}/><span><small>Onde</small><strong>ONG Patas & Afeto</strong><small>{currentAppointment?.address || 'Rua das Acácias, 142 · Vila Mariana'}</small></span></div></div></section>
+      <div className="email-confirmation"><Mail size={17}/><span>Enviaremos os detalhes para <strong>{currentAppointment?.email || email || 'ana@email.com'}</strong>.</span></div>{statusBanner}<button className="button button-primary button-wide" onClick={confirmVisit} disabled={loading}>{loading ? <><LoaderCircle size={16} className="spin"/> Enviando…</> : <><Send size={16}/> Enviar confirmação por email</>}</button><button className="button button-quiet button-wide" onClick={() => navigate('visits')}>Ver minhas visitas <CalendarDays size={16}/></button><p className="center-note">A equipe da Patas & Afeto espera por vocês. <Heart size={14}/></p>
     </main></>}
 
     {modal === 'location' && <div className="modal-backdrop" onClick={() => setModal('')}><section className="modal-card location-modal" role="dialog" aria-modal="true" aria-labelledby="location-title" onClick={(event) => event.stopPropagation()}><button className="icon-button modal-close" onClick={() => setModal('')} aria-label="Fechar"><X size={18}/></button><div className="modal-icon"><MapPin size={22}/></div><span className="eyebrow">MAIS PERTO, MAIS FÁCIL</span><h2 id="location-title">Podemos usar sua localização?</h2><p>Assim mostramos os animais disponíveis pertinho de você. Sua localização não será compartilhada.</p><button className="button button-primary button-wide" onClick={() => { setLocationChoice('allowed'); setLocation('Vila Mariana, SP'); setModal(''); flash('success', 'Localização ativada. Os animais próximos foram priorizados.'); }}>Permitir localização <MapPin size={16}/></button><button className="button button-quiet button-wide" onClick={() => { setLocationChoice('denied'); setModal(''); flash('success', 'Tudo bem. Você ainda pode explorar todos os animais.'); }}>Agora não</button></section></div>}
@@ -280,6 +329,26 @@ function App() {
 
 function BottomNav({ active, onHome, onSearch, onFavorites }) {
   return <nav className="bottom-nav" aria-label="Navegação principal"><button className={active === 'home' ? 'active' : ''} onClick={onHome}><House size={19}/><span>Início</span></button><button className={active === 'search' ? 'active' : ''} onClick={onSearch}><Search size={19}/><span>Encontrar</span></button><button onClick={onFavorites}><Heart size={19}/><span>Favoritos</span></button></nav>;
+}
+
+function ScheduleScreen({ Header, Progress, statusBanner, loading, selectedPet, selectedVisitDate, selectedVisitTime, onChooseDate, onChooseTime, onConfirm, goBack }) {
+  const selectedDay = visitAvailability.find(({ date }) => date === selectedVisitDate) || visitAvailability[0];
+
+  return <><Header back onBack={goBack}/><main className="page schedule-page"><Progress current={3}/><span className="eyebrow">VISITA À ONG PATAS & AFETO</span><h1 className="page-title">Escolha um dia<br/><em>para se conhecerem.</em></h1><p className="page-lead">Selecione uma das datas e horários disponíveis. A visita é gratuita e sem compromisso.</p>{statusBanner}
+    <section className="schedule-section"><h2>Datas disponíveis</h2><div className="visit-date-grid">{visitAvailability.map((day) => <button key={day.date} type="button" className={`visit-date-choice ${selectedVisitDate === day.date ? 'selected' : ''}`} onClick={() => onChooseDate(day.date)} aria-pressed={selectedVisitDate === day.date}><span>{day.day}</span><strong>{day.dayNumber}</strong><small>{day.month}</small></button>)}</div></section>
+    <section className="schedule-section"><div className="schedule-heading"><h2>Horários disponíveis</h2><span>{selectedDay.day}, {selectedDay.dayNumber} {selectedDay.month}</span></div><div className="time-choice-grid">{selectedDay.times.map((time) => <button key={time} type="button" className={`time-choice ${selectedVisitTime === time ? 'selected' : ''}`} onClick={() => onChooseTime(time)} aria-pressed={selectedVisitTime === time}><Clock3 size={15}/>{time}</button>)}</div></section>
+    <div className="schedule-summary"><CalendarDays size={18}/><span><strong>{selectedPet?.name || 'Sua visita'}</strong><small>{selectedVisitTime ? `${selectedDay.label} às ${selectedVisitTime}` : 'Escolha um horário para continuar'}</small></span></div>
+    <button className="button button-primary button-wide" onClick={onConfirm} disabled={loading}>{loading ? <><LoaderCircle size={17} className="spin"/> Reservando…</> : <>Confirmar visita <ArrowRight size={17}/></>}</button><p className="center-note"><ShieldCheck size={14}/> Enviaremos a confirmação para seu email.</p>
+  </main></>;
+}
+
+function VisitsScreen({ Header, appointments, onHome, onSearch, onViewPet }) {
+  return <><Header back onBack={onHome}/><main className="page visits-page"><span className="eyebrow">PATAS & AFETO · SUA AGENDA</span><div className="visits-title-row"><div><h1 className="page-title">Minhas visitas</h1><p className="page-lead">Seus encontros com os próximos melhores amigos.</p></div><span className="visits-count">{appointments.length}</span></div>
+    {appointments.length ? <div className="scheduled-visits-list">{appointments.map((appointment) => {
+      const pet = pets.find((item) => item.id === appointment.petId);
+      return <article className="scheduled-visit" key={appointment.id}><img src={pet?.image || photos.luna} alt={appointment.petName}/><div className="scheduled-visit-content"><span className="visit-status"><CheckCircle2 size={13}/> Confirmada</span><h2>{appointment.petName}</h2><p><CalendarDays size={14}/>{appointment.date}</p><p><Clock3 size={14}/>{appointment.time}</p><p><MapPin size={14}/>ONG Patas & Afeto · Vila Mariana</p><button className="text-link" onClick={() => pet && onViewPet(pet)}>Ver perfil do animal <ArrowRight size={14}/></button></div></article>;
+    })}</div> : <section className="visits-empty"><span className="visits-empty-icon"><CalendarDays size={24}/></span><h2>Nenhuma visita agendada ainda</h2><p>Quando você marcar um encontro, os detalhes aparecem aqui.</p><button className="button button-primary" onClick={onSearch}>Encontrar um animal <Search size={16}/></button></section>}
+  </main></>;
 }
 
 createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>);
